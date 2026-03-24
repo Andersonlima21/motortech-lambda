@@ -1,0 +1,46 @@
+name: Deploy - Production
+
+on:
+  push:
+    branches: [production]
+
+env:
+  AWS_REGION: us-east-1
+  FUNCTION_NAME: motortech-auth-lambda-prod
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - run: npm ci --production
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Package Lambda
+        run: zip -r function.zip src/ node_modules/ package.json
+
+      - name: Deploy Lambda
+        run: |
+          aws lambda update-function-code \
+            --function-name ${{ env.FUNCTION_NAME }} \
+            --zip-file fileb://function.zip
+
+      - name: Publish Version
+        run: |
+          aws lambda publish-version \
+            --function-name ${{ env.FUNCTION_NAME }}
